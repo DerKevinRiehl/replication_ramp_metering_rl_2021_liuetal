@@ -1,0 +1,148 @@
+# To be filled by the author(s) at the time of submission
+# -------------------------------------------------------
+
+# Title of the article:
+#  - For a successful replication, it shoudl be prefixed with "[Re]"
+#  - For a failed replication, it should be prefixed with "[¬Re]"
+#  - For other article types, no instruction (but please, not too long)
+title: "[¬RE] A Deep Reinforcement Learning Approach for Ramp Metering Based on Traffic Video Data"
+
+# List of authors with name, orcid number, email and affiliation
+# Affiliation "*" means contact author
+authors:
+  - name: Kevin Riehl
+    orcid: 0000-0003-4620-8379
+    email: kriehl@ethz.ch
+    affiliations: 1,*
+    
+  - name: Shaimaa K. El-Baklish
+    orcid: 0000-0001-6027-3439
+    email: selbaklish@ethz.ch
+    affiliations: 1
+    
+  - name: Anastasia Psarou
+    orcid: 0009-0008-3314-4429
+    email: anastasia.psarou@doctoral.uj.edu.pl
+    affiliations: 1,2
+    
+  - name: Anastasios Kouvelas
+    orcid: 0000-0003-4571-2530
+    email: kouvelas@ethz.ch
+    affiliations: 1
+    
+  - name: Michail A. Makridis
+    orcid: 0000-0001-7462-4674
+    email: mmakridis@ethz.ch
+    affiliations: 1
+    
+    
+
+# List of affiliations with code (corresponding to author affiliations), name
+# and address. You can also use these affiliations to add text such as "Equal
+# contributions" as name (with no address).
+affiliations:
+  - code:    1
+    name:    Institute for Transportation Systems and Planning, Traffic Engineering Group, ETH Zürich, 8093 Zurich
+    address: Zürich, Switzerland
+    
+  - code:    2
+    name:    Jagiellonian University,Doctoral School of Exact and Natural Sciences
+    address: Kraków, Poland
+
+
+
+# List of keywords (adding the programming language might be a good idea)
+keywords: rescience c, rescience x, Python, reinforcement learning, ramp metering, intelligent transportation systems, control, ITS
+
+# Code URL and DOI (url is mandatory for replication, doi after acceptance)
+# You can get a DOI for your code from Zenodo,
+#   see https://guides.github.com/activities/citable-code/
+code:
+  - url: https://github.com/DerKevinRiehl/replication_ramp_metering_rl_2021_liuetal
+  - doi: 
+
+# Date URL and DOI (optional if no data)
+data:
+  - url:
+  - doi:
+
+# Information about the original article that has been replicated
+replication:
+ - cite: "Liu, Bing, et al. "A deep reinforcement learning approach for ramp metering based on traffic video data." Journal of Advanced Transportation 2021.1 (2021): 6669028."
+ - bib:  liu2021deep
+ - url:  https://onlinelibrary.wiley.com/doi/full/10.1155/2021/6669028
+ - doi:  10.1155/2021/6669028
+
+# Don't forget to surround abstract with double quotes
+abstract: "This study replicates and evaluates the claims made by the original 
+           work, which introduced a deep- and reinforcement-learning-based 
+           approach to ramp metering and reported superior performance compared 
+           to conventional control algorithms in intelligent transportation systems. 
+           Beyond the scope of replication, we further try to create stronger 
+           benchmarks to challenge the proposed learning-based approach. As the 
+           authors of the original study did not provide supplementary materials, 
+           data, or source code, we reconstructed and implemented the entire 
+           experimental setup from scratch using the Simulation of Urban Mobility 
+           (SUMO) framework. The RL training pipeline, including state measurement, 
+           control signal integration, and benchmarking infrastructure, was 
+           implemented in Python with PyTorch. All components were designed to 
+           reproduce the reported experimental protocol as faithfully as possible 
+           while maintaining transparency for future comparative studies. We cannot 
+           confirm the reported performance improvements. Furthermore, several 
+           inconsistencies within the original work, and insufficient fine-tuning 
+           of benchmark controllers were identified."
+
+# Bibliography file (yours)
+bibliography: bibliography.bib
+  
+# Type of the article
+# Type can be:
+#  * Editorial
+#  * Letter
+#  * Replication
+type: Replication
+
+# Scientific domain of the article (e.g. Computational Neuroscience)
+#  (one domain only & try to be not overly specific)
+domain: Reinforcement Learning Based Control
+
+# Coding language (main one only if several)
+language: Python
+
+  
+# To be filled by the author(s) after acceptance
+# -----------------------------------------------------------------------------
+
+# For example, the URL of the GitHub issue where review actually occured
+review: 
+  - url: 
+
+contributors:
+  - name:
+    orcid: 
+    role: editor
+  - name:
+    orcid:
+    role: reviewer
+  - name:
+    orcid:
+    role: reviewer
+
+# This information will be provided by the editor
+dates:
+  - received:  November 1, 2018
+  - accepted:
+  - published: 
+
+# This information will be provided by the editor
+article:
+  - number: # Article number will be automatically assigned during publication
+  - doi:    # DOI from Zenodo
+  - url:    # Final PDF URL (Zenodo or rescience website?)
+
+# This information will be provided by the editor
+journal:
+  - name:   "ReScience C"
+  - issn:   2430-3658
+  - volume: 4
+  - issue:  1

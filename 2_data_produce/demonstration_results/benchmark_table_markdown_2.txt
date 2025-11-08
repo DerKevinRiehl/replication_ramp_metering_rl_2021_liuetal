@@ -1,0 +1,8 @@
+| Scenario | occupancy_l_interval | speed_l_interval |
+| --- | --- | --- |
+| uncontrolled | 1.51 ± (0.72) | 25.92 ± (5.76) |
+| fixed_cycle | 1.46 ± (0.72) | 26.24 ± (5.87) |
+| alinea | 1.31 ± (0.66) | 27.12 ± (5.90) |
+| pialinea | 1.36 ± (0.68) | 26.69 ± (5.73) |
+| rl_agent | 1.49 ± (0.78) | 26.25 ± (6.20) |
+| closure | 1.16 ± (0.44) | 27.18 ± (5.35) |

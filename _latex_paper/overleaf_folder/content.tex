@@ -1,0 +1,694 @@
+A replication of "A Deep Reinforcement Learning Approach for Ramp Metering Based on Traffic Video Data" from Liu et al. 2021. In: Journal of Advanced Transportation, Volume 2021, Article ID 6669028. DOI: \url{https://doi.org/10.1155/2021/6669028}.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Replication Summary}
+
+\subsubsection*{Scope of Replication}
+This study replicates and evaluates the claims made by the original work~\citep{liu2021deep}, which introduced a deep- and reinforcement-learning-based approach to ramp metering and reported superior performance compared to conventional control algorithms in intelligent transportation systems. 
+%For this purpose, we created a simulation environment and source code implementation of the proposed algorithms from scratch.
+Beyond the scope of replication, we further try to create stronger benchmarks to challenge the proposed learning-based approach.
+%This work addresses the replication crisis in the field of reinforcement-learning-based control and intelligent transportation systems~\citep{riehl2025revisiting}, and the herewith developed and presented implementation of~\citep{liu2021deep} enables systematic benchmarking and comparison with other controllers in future works. 
+
+\subsubsection*{Methodology}
+As the authors of the original study did not provide supplementary materials, data, or source code, we reconstructed and implemented the entire experimental setup from scratch using the Simulation of Urban Mobility (SUMO) framework~\citep{behrisch2011sumo}. 
+The RL training pipeline, including state measurement, control signal integration, and benchmarking infrastructure, was implemented in Python with PyTorch. 
+All components were designed to reproduce the reported experimental protocol as faithfully as possible while maintaining transparency for future comparative studies.
+
+\subsubsection*{Results}
+We cannot confirm the reported performance improvements. 
+Furthermore, several inconsistencies within the original work, and insufficient fine-tuning of benchmark controllers were identified.
+
+\subsubsection*{What was easy}
+Implementing the reinforcement learning pipeline.
+
+\subsubsection*{What was difficult}
+Implementing the simulation environment, measurement of states on the highway due to many open questions.
+
+\subsubsection*{Communication with original authors}
+We attempted to contact the corresponding author multiple times but did not receive a response. No source code, detailed algorithmic parameters, or supplementary materials were available beyond those provided in the published manuscript.
+
+\clearpage
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}
+
+Reinforcement Learning~\citep{kaelbling1996reinforcement} (RL) has gained substantial attention in the control literature, as data-driven and learning-based methods increasingly demonstrate superior performance compared to conventional analytic approaches~\citep{bucsoniu2018reinforcement,brunke2022safe,bertsekas2019reinforcement,gullapalli1992reinforcement}. 
+Consequently, an increasing number of studies in intelligent transportation system (ITS) control have employed RL to address the ramp metering problem~\citep{mannion2016experimental,han2023leveraging,yau2017survey,bazzan2009opportunities,rasheed2020deep}. 
+Despite this growing interest, only a limited subset of these works publish sufficient implementation details, code, data, or other artifacts necessary to ensure reproducibility, leading to what has been termed a reproducibility crisis in the field~\citep{riehl2025revisiting}. 
+To address this gap, we initiated a replication project focusing on RL-based control methods for ITS applications. 
+
+Ramp metering is a key problem in freeway traffic management, where the inflow of vehicles from on-ramps is regulated by traffic lights to prevent excessive congestion on the mainline~\citep{papageorgiou2003freeway,shaaban2016literature}. 
+Prior studies have shown that ramp metering can substantially mitigate congestion, motivating the development of several classical control strategies, including ALINEA~\citep{papageorgiou1991alinea}, METALINE~\citep{diakaki1994design}, SWARM~\citep{paesani1992swarm}, and HERO~\citep{papamichail2010hero}. 
+
+In this work, we replicate the study \textit{“A Deep Reinforcement Learning Approach for Ramp Metering Based on Traffic Video Data”} by Liu et al. (2021)~\citep{liu2021deep}, which proposed an RL-based controller trained on highway video sensor data. 
+During the replication process, we identified several inconsistencies in the original methodological description and were unable to validate the reported performance improvements.
+The purpose of this study is not to validate or critique the original work, but rather to contribute to transparency and reproducibility in transportation research by providing an open and fully documented baseline for future studies and benchmarking efforts.
+
+The remainder of this paper is structured as follows. 
+Section~\ref{chap_summ} summarizes the original study. 
+Section~\ref{chap_impl} details the implementation, highlighting encountered inconsistencies and replication assumptions. 
+Section~\ref{chap_resul} presents and contrasts our findings with those reported by Liu et al.
+Finally, Section~\ref{chap_concl} concludes the paper.
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Summary of Original Study} \label{chap_summ}
+
+The original study from Liu et al. 2021~\citep{liu2021deep} develops a RL-based approach to ramp metering.
+The method employs downsampled video streams from roadside cameras covering both the mainline and the on-ramp as system states, represented by three consecutive image frames. 
+The agent selects a binary action at each control interval (4\,s), corresponding to either activating the red or green phase of the ramp metering signal. 
+The reward function integrates two performance measures: (i) the average vehicle speed in the merging area -- where interactions and lane changes between mainline and on-ramp vehicles occur, often causing upstream congestion -- and (ii) the queue length on the on-ramp.
+
+The approach is validated using a case study on the freeway section connecting Qingdao and Huangdao via a tunnel in Shandong Province, China. 
+According to the authors, the highway consists of a three-laned mainline (1\,km), an one-laned on-ramp (400\,m), a four-laned merging area (150\,m), followed by a three-laned mainline again (300\,m).
+Detailed information on the traffic volumes are provided, as well as some instructions about the environment used for RL -- the traffic micro-simulation framework SUMO (Simulation of Urban Mobility, developed by DLR)~\citep{behrisch2011sumo}.
+
+The RL-agents' decision policy is represented by a deep neural network that combines convolutional neural networks (CNN)~\citep{li2021survey} for visual feature extraction with output layers estimating both future traffic states (average speed and queue length) and the expected rewards (Q-values) for the two available actions. 
+The training process employs a replay buffer~\citep{liu2018effects} for experience sampling and a periodically updated target network~\citep{kobayashi2021t} to stabilize learning.
+A detailed architectural description and parameter configuration of the model are provided by the original authors.
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Implementation Details} \label{chap_impl}
+
+\subsection{Building the Simulation Environment}
+
+Following the methodology of the original study, we implemented the RL agent's environment using the microscopic traffic simulation framework SUMO, with a simulation step size of 0.5~s. 
+The setup process consisted of four main stages: (i) network construction, (ii) traffic demand calibration, (iii) extraction of state variables via in-simulation sensors, and (iv) configuration and tuning of the benchmark controllers (and the RL agent itself).
+
+\subsubsection{Network Geography \& Structure}
+Based on the geographic information provided in the reference study, the investigated highway segment is located at coordinates [36.05350209, 120.29216638]. 
+The corresponding road network was extracted from OpenStreetMap and subsequently converted into a SUMO-compatible format. 
+Upon validation against OpenStreetMap, Google Maps, and Apple Maps, we identified several key discrepancies relative to the original description:
+\begin{itemize}
+    \item The highway mainline is two lanes wide rather than three.
+    \item The merging section measures 94.21~m in length, as opposed to the reported 150~m.
+    \item Posted speed limits appear to have changed since the original publication, namely 80~km/h on the mainline and 40~km/h on the on-ramp.
+\end{itemize}
+
+To align our simulation as closely as possible with the original configuration, we manually adjusted the network according to the authors' reported specifications. 
+Specifically, we modified the number of lanes and the segment lengths to match their description.
+Additional modifications were required to prevent unrealistic driving behavior, such as disabling right turns from the leftmost mainline lane to avoid vehicles using the merging lane for overtaking. 
+This adjustment reflects realistic driving practices, where vehicles from the on-ramp use the merging lane primarily for acceleration and leftward merging maneuvers onto the mainline.
+
+While the original article states that the modeled section extends over 1.45~km, a closer inspection of the provided figures (e.g., Figure~10) suggests that a measurement range of approximately 4.00~km was involved. 
+Consequently, we extended the upstream highway section to ensure the simulated domain covers this range, thereby enabling accurate reproduction of the originally reported results.
+The final network configuration is illustrated in Figure~\ref{fig:case_study_network}.
+
+\begin{figure}[!h]
+    \centering
+    \includegraphics[width=1.0\linewidth]{figures/case_study_network.pdf}
+    \caption{Case Study Network -- On-Ramp Merging Into Highway Within Tunnel.}
+    \label{fig:case_study_network}
+\end{figure}
+
+% \textbf{Map Building}
+% \begin{itemize}
+%     \item After a quick search on Google Maps, identified the road network on 36.05350209087303, 120.29216637910149.
+%     \item Downloaded from OSM and converted to SUMO compatible xml file.
+%     \item Identified road segments and conflicting information with what is written in the paper. 
+%     \begin{itemize}
+%         \item The mainline is two-laned.
+%         \item The merging area is 94.21 m long, and not 150 m.
+%     \end{itemize}
+%     \item Manual edits to the map to conform what is suggested by the author (extended length of merging area, adding lane to the mainline).
+%     \item Speed limits 80km/h (mainline) and 40km/h (on-ramp) as described in paper.
+%     \item Made a ban to right turn on the most right lane of the mainline to make sure no cars from the mainline use the fourth lane in the merging area (that should only be used by merging vehicles from on-ramp).
+% \end{itemize}
+
+% \textbf{Measurements on the Highway}
+% \begin{itemize}
+%     \item when looking at Figure 10, I realized I need a highway that is having a 3km longer edge in advance where vehicles spawn, to be able to observe in total 4km of traffic. With the one from Figure 5 you can only observe 1.450 km.
+%     \item i placed sensors (e1 induction loop detectors) every 100m on every lane of the highway, which can provide me data every 150 seconds about speed. In total 125 sensors.
+%     \item also i place sensor on ramp (e2 lane area detector) of length 200m to measure queue length
+%     \item to measure average speed in merging area I use the average of three e1 induction loop sensors around the middle of the merging area
+% \end{itemize}
+
+\newpage
+
+\subsubsection{Traffic Demand \& Driver Behavior Calibration}
+
+The original study reports the traffic demand for both the mainline and on-ramps between 07:50 and 09:00~AM (Figure~6 in the original source). 
+The demand is expressed in pcu/h as a stacked plot, which we interpret as passenger car units per hour per road segment rather than per lane. 
+The authors further state that driver behavior was calibrated to reproduce empirically observed congestion patterns (Figure~11 in the original source) but do not provide any methodological details.
+
+To replicate these patterns, we conducted more than twelve iterations of simulation and manual parameter adjustment. 
+The demand was modeled exclusively with standard passenger car vehicles in SUMO, as no additional vehicle-type information was available. 
+Achieving a congestion pattern comparable to the original results required adjustments to both the driving behavior and network configuration.
+
+Driver behavior (lane-changing and car-following) was modeled using the \textit{SL2015} model, one of the three major behavioral models available in SUMO. 
+The simulated vehicle population was partitioned into ten behavior classes. 
+Five classes represented mainline vehicles with more cooperative attributes (facilitating merging), while the remaining five classes corresponded to on-ramp vehicles exhibiting more aggressive merging tendencies. 
+Each vehicle was assigned a behavior class randomly with equal probability. 
+This heterogeneous behavioral setup was critical to reproducing realistic and spatially localized congestion dynamics.
+
+To increase the likelihood of merging conflicts, we slightly raised the speed limits for both the mainline and the on-ramp and configured intersections as \textit{uncontrolled}, instead of SUMO's default \textit{zipper} or \textit{priority} settings. 
+During calibration, congestion was observed not only at the merging point but also near the vehicle insertion area, as the reported peak demand exceeded the capacity of a three-lane highway in SUMO. 
+To mitigate artificial bottlenecks, we extended the upstream approach section by adding short segments with six, five, four, and finally three lanes. 
+This staged lane reduction allowed vehicles to be introduced across six lanes with adequate flow and to reach free-flow speed before entering the main simulated highway segment.
+
+The calibrated demand and resulting congestion dynamics are shown in Figure~\ref{fig:demand_calibration}. 
+The onset of congestion occurs at approximately 08:20~AM and propagates upstream to 2500~m before gradual dissipation, closely matching the patterns reported in the original study.
+
+\begin{figure}[!h]
+    \centering
+    \includegraphics[width=1.0\linewidth]{figures/demand_calibration.pdf}
+    \caption{Demand Calibration (Uncontrolled Scenario).}
+    \label{fig:demand_calibration}
+\end{figure}
+
+% \textbf{Demand Building}
+% \begin{itemize}
+%     \item Authors talks about calibrated microsimulation, where behavioural parameters where calibrated to achieve congestion pattern.
+%     \item The demand is reported as (pcu/h) stacked plot, where pcu stands for passenger car units per hour.
+%     \item I spend many iterations to calibrate the behavioral parameters in a way to achieve similar congestion patterns for the uncontrolled case (Figure 10) like 10 iterations, and also I had to change the way cars are spawned, as during peak hour sumo was not able to spawn all cars with the flow as required by the paper on just three lanes, and I changed the speed limits higher then mentioned in the paper to achieve accurate congestion patterns Simulation\_example\_create\_speed\_heatmap.py
+%     it was really hard to remove congestion at the entrance (that is because of the way sumo spawns cars) change intersection types (uncontrolled, zipper, rather than priority) etc.
+% \end{itemize}
+
+\newpage
+\subsubsection{Measurements Using Sensors}
+
+The original study provides minimal information regarding the measurement of average vehicle speeds within the merging area, ramp queue lengths, mean travel times, and spatio-temporal speed patterns along the highway. 
+To ensure reproducibility, we explicitly define our measurement procedures below.
+
+The average speed in the merging area was derived from a triplet of induction loop sensors (SUMO E1 detectors) positioned at the center of the merging section—one on each lane. 
+No information on the precise sensor locations was provided in the reference study. 
+Ramp queues were monitored using a single 200\,m-long E2 detector located near the downstream end of the on-ramp.
+
+In accordance with Figure~9 and Table~2 of the original work, mean travel times are interpreted as those of vehicles traveling exclusively along the highway mainline, excluding vehicles entering from the ramps. 
+This interpretation, however, introduces a known bias: the delays experienced by ramp vehicles during queuing are not fully captured. 
+Therefore, we compute travel time as the duration required to traverse the entire 4.00\,km stretch of the network, which leads to results consistent with the reference values as reported in the original work.
+
+To capture longitudinal speed profiles, 125 induction loop sensors (SUMO E1 detectors) were placed along each lane of the mainline at 100\,m intervals. 
+Although real-world sensors typically provide aggregated values (speed, flow, and occupancy) every 150\,s, the reinforcement learning (RL) controller requires higher temporal resolution. 
+To accommodate this, we applied a filtering procedure that outputs smoothed sensor data every 4\,s. 
+SUMO's native E1 detectors report instantaneous values at every simulation step; however, these readings often contain high-frequency noise and use a default value of -1 when no vehicle passes the detector in a given step. 
+Consequently, we compute rolling averages of speed, flow, and occupancy over a 75\,s retrospective window, excluding invalid (-1) readings.
+
+The spatial configuration of all sensors is illustrated in Figure~\ref{fig:case_study_sensors}.
+
+\begin{figure}[!h]
+    \centering
+    \includegraphics[width=1.0\linewidth]{figures/case_study_sensors.pdf}
+    \caption{Sensor Placement in Network.}
+    \label{fig:case_study_sensors}
+\end{figure}
+
+The original study further proposed the use of video-based input for the RL framework. 
+This input was described as a grayscale image of resolution $4\times512$ pixels, where each pixel encodes one of four categorical states: (i) absence of a vehicle, (ii) presence of a vehicle, (iii) green signal, or (iv) red signal. 
+While the authors stated that the image should be down-sampled to the specified resolution, they did not specify the spatial coverage of the video feed. 
+We therefore assume that the complete 4\,km highway segment is represented within this frame, with the four vertical pixels corresponding to the three mainline lanes and the on-ramp lane, and the 512 horizontal pixels mapping the longitudinal progression from 0 to 4\,km.
+
+\newpage
+\subsection{Building the Benchmark Controllers}
+
+In the original study, the authors benchmarked their proposed method against an uncontrolled baseline and a PI-ALINEA controller, the latter being fine-tuned to minimize mean travel times across the traffic network.
+
+However, the employed PI-ALINEA controller deviates substantially from conventional ALINEA implementations. 
+Unlike the standard fixed-cycle scheme, where the red-phase duration is adjusted within a fixed total cycle time, the PI-ALINEA variant adopts a cycle scheme of variable duration. 
+Another principal difference is that the PI-ALINEA controller relies on high-frequency and precise measurements of speed and queue length (up to every 4\,s), whereas the conventional ALINEA controller operates on aggregated sensor data with longer sampling intervals (typically every 70\,s). 
+As the level of measurement noise depends heavily on the sampling period, these methodological differences can substantially affect performance outcomes.
+
+To broaden the comparison, we additionally considered two extreme cases: (i) a complete closure of the on-ramp, representing the lower bound of possible mainline travel times, and (ii) a high-frequency fixed-cycle controller without actuation, serving as a conceptual analog to the oscillating control logic in the original study.
+
+Consequently, we benchmarked six controllers in total, whereas the original authors examined only three:
+\begin{itemize}
+    \item \textbf{Uncontrolled:} No ramp metering in place.
+    \item \textbf{FIXED-CYCLE:}  A non-actuated, oscillating traffic light controller with fixed cycle duration.
+    \item \textbf{ALINEA:} The classical ALINEA controller as introduced by Papageorgiou et al.~\citep{papageorgiou1991alinea}.
+    \item \textbf{PI-ALINEA:} The modified ALINEA variant utilized in the reference study~\citep{liu2021deep}.
+    \item \textbf{RL-AGENT:} The RL-based controller proposed in the reference study~\citep{liu2021deep}.
+    \item \textbf{Closure of On-Ramp:} Permanent on-ramp closure, allowing unrestricted mainline flow while retaining all ramp vehicles in the queue infinitely.
+\end{itemize}
+
+\subsubsection{Fixed Cycle Controller}
+We examined a fixed-cycle controller that operates without sensor input. 
+The controller maintains a constant cycle duration $P_1$, within which the traffic light alternates between red and green phases according to a predefined green-time share $P_2$. 
+This parameterization remained constant throughout the simulation horizon.
+
+\subsubsection{ALINEA Controller}
+The ALINEA controller, originally proposed by Papageorgiou et al.~\citep{papageorgiou1991alinea}, aims to stabilize freeway occupancy using a feedback control law based on downstream measurements.
+In the present context, however, the occupancy measurement was taken within the merging area rather than downstream, rendering this implementation a derivative variant of the original method.
+
+The control law can be expressed as:
+\begin{equation}
+    r_k = r_{k-1} + K_R (\hat{o} - o_k) - K_P (o_{k-1} - o_k )
+\end{equation}
+where $r_k$ denotes the red-time share of a fixed-duration cycle $T_C$ at control step (cycle) $k$, $o_k$ denotes the occupancy in the merging area, and $\hat{o}$ represents the target occupancy.
+
+To ensure physically meaningful control values, $r_k$ was constrained between a lower bound of 5\% (minimum green-time share) and an upper bound of 100\% (maximum green-time share). 
+The lower limit avoids excessive ramp queues and unreasonably long ramp waiting times.
+
+Occupancy measurements were obtained through the SUMO Traci API function \textit{inductionloop.getLastIntervalOccupancy()}, aggregated across all three lanes in the merging area and averaged over each control cycle duration $T_C$.
+
+
+% \textbf{Control / Benchmark Building (ALINEA)}
+% \begin{itemize}
+    % \item The PI-ALINEA Formula (13) is wrong, this way metering rate goes down when occupancy is above target, but it should be vise versa (ohat - ok) to actually work
+    % \item The authors calls it PI controller, but actually it is PID controller.
+    % \item The cycle duration for ALINEA is not determined in the paper, we needed to assume something and chose 75s
+    % \item The target occupancy is set to 16\%, but the simulation we created with similar speed congestion patterns and flow, achieves much lower occupancies, so we had to set it down to 3\%.
+    % \item The suggested parameters for K\_R and K\_P work well, but no information about metering rate minimum, to ensure that the ramp not gets overly congested...
+    % \item The reward function for RL method is about queue length and speed, but ALINEA is optimized for mean travel time of vehicles in traffic system, so not really a fair comparison
+    % \item The ALINEA is optimized for mean travel time of vehicles in traffic system, but some of the reported numbers are travel times on main line (Figure 9), other of whole system (Table 2), not clear how mean travel time is determined... when looking at the numbers, Table 2 is probably also reporting travel time (av. 199.25s) as Figure 9 is around 200s across the runtime of simulation, on mainline only, which means there is no consideration of travel time for ramp users at all
+    % \item optimizing for mean travel time of mainline users only implies that the ramp should always be turned red, so in fact this would not be a working ALINEA anymore, but just a permanent closure of the ramp
+    % \item I achieve similar mean travel times for uncontrolled and controlled with ALINEA, but the plot in Figure 9 doesnt look that way. while peak mean travel times fit, and off-peak as well, the shape of the curve after 08:30 doesnt fit, also the diagram in paper starts from 08:00 and goes to 09:00, but the number of vehicles that started at 09:00 cannot have finished wihtin one minute, and simulation ends at 09:00 already... so it is not so accurate
+    % \item I finally, after extensive gridsearch over 6h trying more than 1000 combinations over 10 random seeds, I choose target occupancy = 1\%, KR=110, and KP=50 and cycle duration = 75s, where my sensitivity analysis shows that KP doesnt play a big role, and KR suggested by authors almost similar results, target occupancy definitely cannot be true, interestingly also is the gridsearch reveals optimizing for suggested weighted reward by authors or purely for traveltime gives same parametrization for PI controller
+    % \item the average across travel times in Table 2 for PI is 180.25s, where our PI controller across our selected seeds is on average 179.93s, av. speed on merge is 18.07m/s, and average queue length is 132.44m,
+    % \item the authors dont talk about min green time, which we found to be important to have no standing queues, without min green time we observe the ramp is almost completely standing for the large part of the simulation and only at the end cars move, so we selected min green time =10\% in addition to the parameters, finding performance in rewards term almost similar but much shorter queues
+% \end{itemize}
+
+
+\subsubsection{PI-ALINEA Controller}
+
+The PI-ALINEA controller, as described by Liu et al.~\citep{liu2021deep}, refines the ALINEA principle by actuating at variable cycle durations while keeping the green phase constant ($L=4\,s$). 
+The red-phase duration and thereby the cycle length are updated dynamically based on current occupancy measurements. 
+As a result, actuation frequencies vary across simulation steps.
+
+The control law is given by:
+\begin{equation}
+    r_k = r_{k-1} + K_R ( o_k - \hat{o}) - K_P (o_{k-1} - o_k )
+\end{equation}
+where $L\times r_k$ represents the red-phase duration of control step $k$. 
+The occupancy $o_k$ and target occupancy $\hat{o}$ are defined analogously to ALINEA.
+A positivity constraint $r_k>0$ was imposed to exclude nonphysical red-duration values.
+
+Sensor data were acquired through the SUMO Traci function \textit{inductionloop.getLastStepOccupancy()}, averaged across all merging area lanes and within the variable cycle duration $(1+r_k) \times L$ at every simulation step.
+
+\subsection{Building the RL-Agent}
+
+The original authors provided comprehensive guidelines for reproducing the RL setup, with Algorithm 1 of their paper offering particular clarity. 
+Although all hyperparameters were explicitly listed in Table 1, the chosen discount factor $\gamma$ for the loss function (Formula 10 in the original work) was not specified. 
+Following common RL practice, we assumed $\gamma=0.99$.
+
+During training, model checkpoints were saved every 10 episodes (corresponding to completed simulation runs) to allow resuming training after interruptions and to facilitate retrospective performance analysis across different training stages.
+
+The merging area’s mean speed and ramp queue length were measured using the SUMO Traci functions \textit{inductionloop.getLastStepMeanSpeed()} and \textit{lanearea.getJamLengthMeters()} at two time steps per second. Every four seconds -- coinciding with action selection by the RL agent -- the queue length was averaged over all intermediate measurements.
+
+For speed measurement, additional post-processing was required because SUMO reports invalid speed of $-1$ when no vehicle is detected. 
+To obtain robust estimates, speed data from all sensors and intermediate steps were collected, invalid values were discarded, and if at least one valid reading remained, the mean of these values was used. 
+Otherwise, the most recent valid four-second average was carried forward.
+
+% \textbf{Visualization}
+% \begin{itemize}
+%     \item Figure 10, I use Gaussian filtering to create such a contour plot with sigma=100 to achieve similar design, also I cap the speeds above 21m/s and below 12m/s
+%     \item Figure 11 misses no control scenario
+%     \item Figure 13 there is little info about the processing to generate these figures, in fact to retrieve such figures from raw sumo sensor data in high temporal resolution requires extensive filtering procedures that we built for reproduction
+% \end{itemize}
+
+Following computational facilities from our institute were used for the training of the RL-agent: 32 CPU cores (no GPU), with an `Intel(R) Xeon(R) Gold 6134 CPU @ 3.20 GHZ, 255 GB RAM` machine. 
+The training of thousand episodes took around one week, while the original work states a runtime of less than 24\,h.
+
+
+\newpage
+\subsection{Optimizing the Benchmark Controllers}
+
+The authors reward the RL-based method using a weighted combination of average queue length and average vehicle speed in the merging area, whereas the PI-ALINEA algorithm is optimized solely for mean travel time.
+We argue that this constitutes an unfair comparison, and that PI-ALINEA should likewise be partially optimized with respect to the same reward function as the RL-based method.
+Moreover, optimizing exclusively for the mean travel time of mainline vehicles is problematic, as it favors an unrealistic operational scenario where the ramp remains permanently closed to incoming traffic.
+
+To ensure a consistent and transparent optimization of all benchmark controllers, we perform extensive parameter grid searches covering more than 1000 parameter combinations to identify suitable configurations and to analyze the controllers’ sensitivity to their parameters.
+For each configuration, the simulation is executed under ten distinct random seeds.
+Parameter selection is based on both mean travel time and cumulative reward, where the reward $rw$ (aggregated over the entire simulation) follows the formulation from~\citep{liu2021deep} as a weighted sum of the average speed $\bar{v}$ in the merging area and the average queue length $\bar{q}$ at the ramps, with weights $\mu = 0.5$ and $\omega = -0.1$:
+\begin{equation}
+    rw = \mu \bar{v} + \omega \bar{q}
+\end{equation}
+The episode reward $rw_e$ is defined as the sum of all 4\,s-rewards throughout the simulation episode.
+
+To unify the evaluation across performance metrics, we compute the normalized goal $G_n$, combining the normalized episode reward $rw_{e,n}$ and normalized mean travel time $TT_n$, which serves as the final criterion for parameter selection:
+\begin{equation}
+    G_{n} = rw_{e,n} + TT_n
+\end{equation}
+
+The normalized episode reward $rw_{e,n}$ is expressed as:
+\begin{equation}
+    rw_{e,n} = \frac{rw_e - \min(rw_e)}{\max(rw_e) - \min(rw_e)}
+\end{equation}
+where $\min(rw_e)$ and $\max(rw_e)$ denote the minimum and maximum episode reward across all parameter combinations, respectively.
+
+Analogously, the normalized mean travel time $TT_n$ is given by:
+\begin{equation}
+    TT_n = \frac{TT - \min(TT)}{\max(TT) - \min(TT)}
+\end{equation}
+where $\min(TT)$ and $\max(TT)$ represent the minimum and maximum mean travel times across all parameter combinations.
+
+
+
+
+\newpage
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Results \& Discussion} \label{chap_resul}
+
+\subsection{Optimizing Benchmark Controllers}
+
+For all benchmark controllers we chose parameters that optimize the normed Goal $G_n$.
+For the fixed cycle controller, we chose following parameters: cycle duration $P_1=12s$ and green share $P_2=60\%$.
+For the ALINEA controller, we chose following parameters: target occupancy $\hat{o}=2.5\%$, factors $K_R=70$ and $K_P=40$, and a cycle duration of $T_C=75s$.
+For the PI-ALINEA controller, we chose following parameters: target occupancy $\hat{o}=2.5\%$, and factors $K_R=50$ and $K_P=50$.
+
+In contrast to the original study, which employed $\hat{o}=1.5\%$, $K_R=90$, and $K_P=50$, these parameters did not reproduce the reported performance.
+Consequently, we re-tuned the parameters in our replication to obtain comparable and more competitive results for all benchmark controllers.
+
+% While the uncontrolled simulation, and the optimized ALINEA achieve similar mean travel times when compared with the provided numbers in the original work, the mean travel times by starting time (Figure 9 of the replicated study) cannot be achieved; the peak travel time is similar, but with a much sharper drop.
+% Figure 9 from the original work also leaves questions open, such as how the authors are able to provide mean travel times for vehicles that start at 09:00 AM even though the simulation ends at 09:00 AM already.
+
+A sensitivity analysis for the fixed-cycle controller indicates that substantial performance variations occur primarily for green shares below $25\%$, whereas the cycle duration has only a minor influence within the investigated parameter range (see Figure~\ref{fig:benchmark_optim_fixed_cycle}).
+
+For the ALINEA controller, the sensitivity analysis reveals that the control gains $K_R$ and $K_P$, as well as the cycle duration, exert limited influence on the system performance.
+The most decisive factor is the choice of target occupancy $\hat{o}$ (see Figure~\ref{fig:benchmark_optim_alinea}).
+
+Similarly, for the PI-ALINEA controller, the analysis shows that the target occupancy $\hat{o}$ remains the dominant parameter affecting performance (see Figure~\ref{fig:benchmark_optim_pialinea}).
+
+\begin{figure} [!h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/Fig_A_Benchmark_Optim_FIXED_CYCLE.pdf}
+    \caption{Optimization of Fixed Cycle Controller.}
+    \label{fig:benchmark_optim_fixed_cycle}
+\end{figure}
+
+\begin{figure} [!h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/Fig_A_Benchmark_Optim_ALINEA.pdf}
+    \caption{Optimization of ALINEA Controller.}
+    \label{fig:benchmark_optim_alinea}
+\end{figure}
+
+\begin{figure} [!h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/Fig_A_Benchmark_Optim_PIALINEA.pdf}
+    \caption{Optimization of PI-ALINEA Controller.}
+    \label{fig:benchmark_optim_pialinea}
+\end{figure}
+
+
+Table~\ref{tab:controller_performance_full} presents a summary of various performance indicators -- including mean travel time, mean occupancy and mean vehicle speed in the merging section, and mean ramp queue length --across different optimization objectives (episode reward, mean travel time, and normed goal $G_n$) and benchmark controllers.
+The corresponding controller parameters are listed in Table~\ref{tab:controller_parameters_json}.
+
+
+\begin{table}[!h]
+\centering
+\begin{tabular}{llll}
+\hline
+\textbf{Controller} & \textbf{Optimization Goal} & \textbf{Performance} & \textbf{Value} \\ 
+\toprule
+\textbf{Fixed Cycle} & \scriptsize \textbf{Episode Reward} & \scriptsize Episode Reward & \scriptsize 7344.90 \\ 
+ & & \scriptsize Travel Time & \scriptsize 207.42 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 2.16 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 14.08 \\ 
+ & & \scriptsize Queue Length & \scriptsize 0.45 \\ 
+ \cline{2-4} 
+ & \scriptsize \textbf{Travel Time} & \scriptsize Episode Reward & \scriptsize -9834.77 \\ 
+ & & \scriptsize Travel Time & \scriptsize 180.18 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 1.12 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 19.36 \\ 
+ & & \scriptsize Queue Length & \scriptsize 190.46 \\ 
+ \cline{2-4} 
+ & \scriptsize \textbf{Normed Goal} & \scriptsize Episode Reward & \scriptsize 7306.20 \\ 
+ & & \scriptsize Travel Time & \scriptsize 204.99 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 2.13 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 14.01 \\ 
+ & & \scriptsize Queue Length & \scriptsize 0.47 \\ 
+\midrule
+\textbf{ALINEA} & \scriptsize \textbf{Episode Reward} & \scriptsize Episode Reward & \scriptsize 6721.91 \\ 
+ & & \scriptsize Travel Time & \scriptsize 204.25 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 2.14 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 13.99 \\ 
+ & & \scriptsize Queue Length & \scriptsize 5.94 \\ 
+ \cline{2-4} 
+ & \scriptsize \textbf{Travel Time} & \scriptsize Episode Reward & \scriptsize -4142.71 \\ 
+ & & \scriptsize Travel Time & \scriptsize 182.69 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 1.28 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 16.22 \\ 
+ & & \scriptsize Queue Length & \scriptsize 120.54 \\ 
+ \cline{2-4} 
+ & \scriptsize \textbf{Normed Goal} & \scriptsize Episode Reward & \scriptsize 975.89 \\ 
+ & & \scriptsize Travel Time & \scriptsize 186.39 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 1.48 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 15.16 \\ 
+ & & \scriptsize Queue Length & \scriptsize 66.48 \\ 
+\midrule
+\textbf{PI-ALINEA} & \scriptsize \textbf{Episode Reward} & \scriptsize Episode Reward & \scriptsize 7269.82 \\ 
+ & & \scriptsize Travel Time & \scriptsize 206.81 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 2.19 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 13.97 \\ 
+ & & \scriptsize Queue Length & \scriptsize 0.61 \\ 
+ \cline{2-4} 
+ & \scriptsize \textbf{Travel Time} & \scriptsize Episode Reward & \scriptsize -7761.57 \\ 
+ & & \scriptsize Travel Time & \scriptsize 180.79 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 1.16 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 18.55 \\ 
+ & & \scriptsize Queue Length & \scriptsize 166.65 \\ 
+ \cline{2-4} 
+ & \scriptsize \textbf{Normed Goal} & \scriptsize Episode Reward & \scriptsize 506.34 \\ 
+ & & \scriptsize Travel Time & \scriptsize 190.78 \\ 
+ & & \scriptsize Merge Occupancy & \scriptsize 1.46 \\ 
+ & & \scriptsize Merge Speed & \scriptsize 14.84 \\ 
+ & & \scriptsize Queue Length & \scriptsize 69.39 \\ 
+\bottomrule
+\end{tabular}
+\caption{Benchmark Controller Performances For Different Optimization Goals.}
+\label{tab:controller_performance_full}
+\end{table}
+
+
+\begin{table}[!h]
+\centering
+\begin{tabular}{llp{8cm}}
+\hline
+\textbf{Controller} & \textbf{Optimization Goal} & \textbf{Parameters} \\
+\toprule
+\textbf{Fixed Cycle} & \scriptsize \textbf{Episode Reward} & \scriptsize \texttt{\{ "GREEN\_SHARE": 0.7, "CYCLE\_TIME": 20.0 \}} \\
+ \cline{2-3} 
+ & \scriptsize \textbf{Travel Time} & \scriptsize \texttt{\{ "GREEN\_SHARE": 0.1, "CYCLE\_TIME": 2.0 \}} \\
+ \cline{2-3} 
+ & \scriptsize \textbf{Normed Goal} & \scriptsize \texttt{\{ "GREEN\_SHARE": 0.6, "CYCLE\_TIME": 12.0 \}} \\
+\midrule
+\textbf{ALINEA} & \scriptsize \textbf{Episode Reward} & \scriptsize \texttt{\{ "TARGET\_OCCUPANCY": 6.0, "KR": 100.0, "KP": 60.0, "CYCLE\_TIME": 150.0 \}} \\
+ \cline{2-3} 
+ & \scriptsize \textbf{Travel Time} & \scriptsize \texttt{\{ "TARGET\_OCCUPANCY": 1.0, "KR": 110.0, "KP": 50.0, "CYCLE\_TIME": 75.0 \}} \\
+ \cline{2-3} 
+ & \scriptsize \textbf{Normed Goal} & \scriptsize \texttt{\{ "TARGET\_OCCUPANCY": 2.5, "KR": 70.0, "KP": 40.0, "CYCLE\_TIME": 75.0 \}} \\
+\midrule
+\textbf{PI-ALINEA} & \scriptsize \textbf{Episode Reward} & \scriptsize \texttt{\{ "TARGET\_OCCUPANCY": 24.0, "KR": 80.0, "KP": 30.0 \}} \\
+ \cline{2-3} 
+ & \scriptsize \textbf{Travel Time} & \scriptsize \texttt{\{ "TARGET\_OCCUPANCY": 0.5, "KR": 120.0, "KP": 50.0 \}} \\
+ \cline{2-3} 
+ & \scriptsize \textbf{Normed Goal} & \scriptsize \texttt{\{ "TARGET\_OCCUPANCY": 2.5, "KR": 50.0, "KP": 50.0 \}} \\
+\bottomrule
+\end{tabular}
+\caption{Benchmark Controller Parameters for Different Optimization Goals.}
+\label{tab:controller_parameters_json}
+\end{table}
+
+
+Overall, the target occupancy $\hat{o}$ constitutes the most influential tuning variable for both ALINEA and PI-ALINEA.
+It governs the trade-off between maximizing episode reward and minimizing mean travel time.
+This trade-off, illustrated in Figure~\ref{fig:tradeoff_curve}, demonstrates that ALINEA consistently achieves higher episode rewards for a given mean travel time compared to PI-ALINEA.
+
+
+\begin{figure} [!h]
+    \centering
+    \includegraphics[width=0.5\linewidth]{figures/Fig_B_Benchmark_TradeoffCurve.pdf}
+    \caption{Tradeoff-Curve for Actuated Benchmark Controller.}
+    \label{fig:tradeoff_curve}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{Training of RL-Agent}
+
+We trained the RL agent following the procedure described in the original work for 1000 full simulation episodes, where each episode was initialized with a newly generated random seed.
+Each simulation consisted of 4\,s training steps, resulting in approximately 1050 frames per episode that were stored in the replay buffer.
+In total, we trained on 1,061,550 frames, consistent with the experimental setup of the original study.
+
+We were unable to reproduce the convergence trend of episode rewards and mean travel times as reported by the authors in their Figure~8.
+While training dynamics often depend on the randomized initialization of network weights, we could not replicate the specific shape of the reported training curve.
+Although our agent reached an episode reward plateau around 7400—comparable to the original study—our corresponding mean travel times and queue lengths diverge from their findings (mean travel time of 209\,s compared to 178\,s reported in the original work).
+
+Figure~\ref{fig:training_curve_rl} illustrates the evolution of reward, mean travel time, queue length, and mean speed and occupancy within the merging area over the course of a full simulation, averaged across ten random seeds.
+The computed reward values were of similar magnitude to those in the original study -- around 7350.
+Our mean travel times also remained stable around 207\,s, without the improvement over time as noted by the original authors.
+
+\begin{figure} [!h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/Fig_B_TRAINING_CURVE.pdf}
+    \caption{Training of RL Controller.}
+    \label{fig:training_curve_rl}
+\end{figure}
+
+The convergence curve shown in Figure~8 of the original paper appears plausible at first sight, as a distinct increase in reward is visible after approximately 190,000 frames.
+Given the replay buffer size of 200,000 and 1050 frames per episode, the buffer becomes saturated after roughly 190 episodes, after which older experiences are gradually replaced.
+According to the original authors, learning stagnated after an additional 200 episodes (so after 400 episodes in total).
+Nevertheless, the method used to compute full episode rewards from frame-based training steps remains unclear and could not be verified or reproduced in our experiments.
+
+Closer inspection of the replicated convergence plots suggests that the RL agent eventually learned to refrain from active control, leading to an apparent reward plateau.
+Due to the epsilon-greedy exploration policy, occasional exploratory actions triggered ramp closures, visible as negative reward spikes.
+
+For subsequent benchmarking experiments, we selected the neural network checkpoint obtained after 400 training episodes, corresponding to the stage where the episode reward plateaued both in our replication and in the original report.
+
+\subsection{Controller Performance Evaluation}
+
+In this section, we evaluate all six control approaches (uncontrolled, fixed-cycle, ALINEA, PI-ALINEA, RL agent, and permanent closure) based on the figures of the original study.  
+These figures were generated using the SUMO random seed 2 (see implementation details).  
+
+First, we examine the temporal-spatial distribution of traffic fundamentals, namely speed and density (proxied by occupancy), as shown in Figure~\ref{fig:c_evaluation_1_rainfall}, reproducing the findings of Figure~10 in the original work for speed.  
+The uncontrolled scenario (first row) closely matches the reference scenario discussed earlier in the demand calibration section.  
+While similar speeds and flows are achieved, the observed densities rarely exceed 10\%, even under congested conditions.  
+In contrast, the original authors reported a target occupancy of $\hat{o}=16\%$ for ALINEA, which is too high to trigger controller activation in our experiments.  
+The fixed-cycle controller, introduced in this replication but absent in the original study, yields only marginal improvements over the uncontrolled case.  
+Both ALINEA and PI-ALINEA, also newly introduced here, show notable enhancements in speed and occupancy, consistent with the original work, though PI-ALINEA’s effects are less pronounced.  
+The RL agent fails to homogenize occupancy or improve speed meaningfully; it appears to have learned either the uncontrolled case or a ramp-closure-like policy, but not an intermediate strategy.  
+Finally, the lower row illustrates the effects of permanently closing the on-ramp (i.e., a constant red metering signal).  
+
+\begin{figure} [!h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/Fig_C_Evaluation_1_Rainfall.pdf}
+    \caption{Temporal-Spatial Distribution of Traffic Fundamentals.}
+    \label{fig:c_evaluation_1_rainfall}
+\end{figure}
+
+Second, we analyze the mean travel times of mainline vehicles, shown in Figure~\ref{fig:c_evaluation_2_traveltimes}, reproducing the results of Figure~9 from the original work.  
+Unlike the reference study, which reported the 25th, 50th, and 75th percentiles of travel times, we report mean values only (without standard deviation) to enable comparison across a larger set of control methods.  
+Since the original authors did not specify the travel time aggregation method, we segmented starting times into 2-minute intervals for this analysis.  
+Several discrepancies emerge between our results and the original ones:  
+
+\begin{itemize}
+    \item The peak in our travel time curve occurs at 08:20, while the original figure shows it at 08:30, followed by a notably steeper decline in our results.  
+    \item Our figure spans 07:50–08:55, whereas the original covers 08:00–09:00, raising questions about how travel times could be reported for vehicles departing as late as 09:00.  
+    \item The minimum travel time in the uncontrolled scenario is about 2.25 minutes, compared to 2.6 minutes in the original.  
+    \item The maximum travel time reaches roughly 5 minutes in our uncontrolled case, whereas the original reports 4.25 minutes.  
+    \item ALINEA and PI-ALINEA yield substantial improvements, comparable to ramp closure in our study, while the original work reported weaker benefits.  
+    \item The RL agent achieves considerably lower improvement than reported by the original authors, who described performance nearly equivalent to full ramp closure.  
+\end{itemize}
+
+\begin{figure} [!h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/Fig_C_Evaluation_2_TravelTime.pdf}
+    \caption{Vehicle Travel Times in the Mainline.}
+    \label{fig:c_evaluation_2_traveltimes}
+\end{figure}
+
+Third, we assess the occupancy and mean speed of the merging area sensors and the on-ramp queue length, as shown in Figure~\ref{fig:c_evaluation_3_comparison}, reproducing Figures~11 and 13 from the original study.  
+In the uncontrolled scenario, occupancy rarely exceeds 16\%.  
+By adopting a lower target threshold of 2.5\%, as proposed here, ALINEA and PI-ALINEA activate more frequently, leading to smaller and less frequent occupancy spikes.  
+The originally suggested high threshold $\hat{o}=16\%$ could not reproduce these effects.  
+Differences are also observed for queue lengths: whereas the original work reports stable PI-ALINEA queues around 100\,m during peak congestion, our results show stronger fluctuations up to the sensor limit of 200\,m.  ALINEA's queue lengths also vary more substantially, occasionally exceeding the measurable range (over 200\,m).  
+The RL agent’s behavior again mirrors the uncontrolled case, with little evidence of effective regulation.  
+
+\begin{figure} [!h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/Fig_C_Evaluation_3_QueueOccSpd.pdf}
+    \caption{Queue Length, Occupancy, and Speed over Time (Merging Area \& On-Ramp).}
+    \label{fig:c_evaluation_3_comparison}
+\end{figure}
+
+\FloatBarrier
+
+Fourth and finally, we provide an aggregate benchmark across all random seeds in Table~\ref{tab:benchmark_table}.  
+The table summarizes occupancy, speed, queue length, reward, and travel time as mean and standard deviation over ten simulation seeds in two parts: (i) computed from the merging area sensors only (excluding the wider highway) and (ii) across the whole highway (using the large array of induction loop sensors).  
+The results indicate that the current reward formulation may not effectively guide learning for the RL agent.  
+Both ALINEA and PI-ALINEA achieve substantial improvements in speed and travel time without inducing excessive queues at the on-ramp, yet receive low reward values.  
+By contrast, the uncontrolled scenario attains some of the highest rewards, despite clearly inferior traffic performance.  
+The complete on-ramp closure yields the strongest reduction in travel time but at the cost of unrealistically long ramp queues.  
+Remarkably, the performance reported for the RL agent in the original study even surpasses that of the ramp closure in terms of travel time improvement, which appears implausible given our replicated results.  
+
+\begin{sidewaystable}[!h]
+%\begin{table}[!h]
+    \centering
+    {\scriptsize
+    \begin{tabular}{clcccccc}
+        \toprule
+        & & & & & \textbf{Frame} & \textbf{Episode} & \textbf{Mean}\\ 
+         & \textbf{Scenario} & \textbf{Occupancy [\%]} & \textbf{Speed [m/s]} & \textbf{Queue} & \textbf{Reward} & \textbf{Reward} & \textbf{Travel Time} \\
+        \midrule
+        & \multicolumn{7}{l}{\textbf{(Merging Area \& On-Ramp)}} \\ 
+         \midrule 
+        \multirow{6}{*}{\rotatebox{90}{Ours}} 
+         & Uncontrolled & $2.23 ± (0.36)$ & $13.89 ± (0.66)$ & $0.00 ± (0.00)$ & $6.94 ± (3.50)$ & $7290 ± (345)$ &  \\
+         & Fixed Cycle & $2.13 ± (0.37)$ & $14.01 ± (0.71)$ & $0.47 ± (0.05)$ & $6.96 ± (3.39)$ & $7306 ± (370)$ & \\
+         & ALINEA & $1.48 ± (0.09)$ & $15.16 ± (0.47)$ & $66.48 ± (5.45)$ & $0.93 ± (9.10)$ & $975 ± (763)$ & \\
+         & PI-ALINEA & $1.46 ± (0.06)$ & $14.84 ± (0.45)$ & $69.39 ± (14.86)$ & $0.48 ± (8.02)$ & $506 ± (1640)$ & \\
+         & RL Agent & $2.26 ± (0.29)$ & $13.84 ± (0.56)$ & $0.00 ± (0.00)$ & $6.92 ± (3.48)$ & $7265 ± (293)$ & \\
+         & Ramp Closure & $1.17 ± (0.05)$ & $19.36 ± (0.30)$ & $190.46 ± (2.19)$ & $-9.37 ± (4.68)$ & $-9834 ± (322)$ & \\
+         \midrule
+         \multirow{3}{*}{\rotatebox{90}{Theirs}} & Uncontrolled &  &   &  &  & & $199.25 ± (18.72)$ \\
+         & ALINEA &  &  &  &  & & $180.25 ± (10.34)$ \\
+         & RL Agent &  &  &  & & $7352 ± (?.??)$ & $173.25 ± (3.51)$ \\     
+         \midrule 
+         \\
+         & \multicolumn{7}{l}{\textbf{(Across Whole Highway)}} \\
+         \midrule 
+        \multirow{5}{*}{\rotatebox{90}{Ours}} & Uncontrolled & $1.51 ± (0.72)$ & $25.92 ± (5.76)$ &  &  & & $208.30 ± (12.90)$ \\
+         & Fixed Cycle & $1.46 ± (0.72)$ & $26.24 ± (5.87)$ &  &  & & $204.99 ± (12.58)$ \\
+         & ALINEA & $1.31 ± (0.66)$ & $27.12 ± (5.90)$ &  &  & & $186.39 ± (5.18)$ \\
+         & PI-ALINEA & $1.36 ± (0.68)$ & $26.69 ± (5.73)$ &  & & & $190.78 ± (6.75)$  \\
+         & RL Agent & $1.49 ± (0.78)$ & $26.25 ± (6.20)$ &  &  & & $208.59 ± (11.85)$ \\
+         & Ramp Closure & $1.16 ± (0.44)$ & $27.18 ± (5.35)$ &  & & & $180.18 ± (5.76)$ \\    
+        \bottomrule
+    \end{tabular}
+    }
+    \caption{Ramp Metering Benchmark Controller Performance Summary.}
+    \label{tab:benchmark_table}
+%\end{table}
+\end{sidewaystable}
+
+\FloatBarrier
+
+\subsection{Critical Remarks}
+
+In the following, we provide several critical remarks on specific statements and conclusions presented in the original work.  
+
+"\textit{A perturbation analysis is conducted to evaluate the impact of information contained in video data. As shown in Figure 15, the control area is divided into eight subareas. The sensors applied in PI-ALINEA are located in subarea 2. The information in the subarea is removed from original data to generate perturbed data for each subarea.}"
+\begin{itemize}
+    \item We appreciate the inclusion of the perturbation analysis, which usefully highlights the relevance of subareas 2 to 4 (Figures 15 and 16 in the original study).  
+    However, it becomes evident that almost half of the subareas (1, 6–8) have only a limited effect on control performance.  
+    Consequently, it might have been more practical to provide video data selectively, focusing on informative regions, since large-scale real-time camera data acquisition is costly and difficult to maintain in operational contexts.  
+    \item Furthermore, a more systematic ablation study of the learning process would be desirable.  
+    Such an analysis could examine the sensitivity of performance to parameters such as the replay buffer size, update frequency of the target network, or other training hyperparameters.  
+\end{itemize}
+
+"\textit{Compared with the traditional PI-ALINEA method, the proposed method results in lower travel times in the mainline and shorter vehicle queue lengths at the on-ramp and could better alleviate the negative impacts of “capacity drop” resulting from massive merging behaviors. The results suggest that the proposed DRL method is able to extract useful information from the video data for better ramp metering controls.}"
+\begin{itemize}
+    \item While the original authors report an improvement over PI-ALINEA, our replication did not confirm such gains.  
+    In addition, the original paper does not assess whether the observed differences across random seeds are statistically significant, nor does it quantify the computational and infrastructural costs required to deploy the proposed system.  
+    Based on our findings, the reported improvements appear insufficient to justify the substantial investment associated with real-time video-based ramp metering.  
+\end{itemize}
+
+"\textit{For future research, additional studies are suggested to conduct to investigate the stability of the proposed method under various traffic and weather circumstances.}"
+\begin{itemize}
+    \item Given that the case study concerns a long highway tunnel, weather effects are expected to be negligible, except possibly near the tunnel portals.  
+    Therefore, future studies focusing on weather variations appear unnecessary in this specific context.  
+\end{itemize}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Conclusions} \label{chap_concl}
+
+This work set out to reproduce \textit{"A Deep Reinforcement Learning Approach for Ramp Metering Based on Traffic Video Data"} from Liu et al. 2021 in Journal of Advanced Transportation~\citep{liu2021deep}.
+
+Although only the information provided in the original publication was available (and no code, simulation model, or further material), the description of methods and experimental setup allowed a partial reconstruction of the original work. During replication, several inconsistencies and limitations were identified and systematically addressed:
+\begin{itemize}
+    \item The specification of the network topology and simulation environment did not correspond to the real-world conditions described.  
+    \item The benchmark controllers in the original study were insufficiently calibrated, leading to an unbalanced comparison that favored the proposed reinforcement learning approach. 
+    \item The optimization objectives of the benchmark controllers, the reward design for the RL agent, and the evaluation protocols were overly simplified and did not reflect practical boundary conditions.  
+    \item The reproduced experiments yielded not even negligible performance gains of the RL approach, and the reported learning curves could not be replicated.  
+\end{itemize}
+
+Nonetheless, this reproduction resulted in a functional software repository encompassing the simulation environment and a complete reinforcement learning training pipeline.  
+
+While the original authors reported substantial improvements, our findings suggest that the cost–benefit ratio of the proposed approach remains unclear. 
+After refining a baseline controller utilizing only loop detector data, we conclude that the additional computational cost of training the RL agent and the infrastructure required for real-time video processing are not justified by the marginal performance enhancements observed.  
+
+This work contributes to the broader mission of our efforts to advance reproducible research practices in transportation engineering by promoting open science principles, developing best practices, and fostering community engagement.
+
